@@ -43,9 +43,16 @@
       <div class="seg" role="radiogroup" aria-label="Underlying">
         <button type="button" role="radio" aria-checked="true" data-asset="BTC">BTC</button>
         <button type="button" role="radio" aria-checked="false" data-asset="ETH">ETH</button>
+        <button type="button" role="radio" aria-checked="false" data-asset="EQ" id="eq-btn" hidden>Equity</button>
       </div>
+      <form id="eq-form" class="eq" hidden>
+        <label for="eq-sym" class="vh">Equity ticker</label>
+        <input id="eq-sym" name="sym" value="SPY" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" />
+        <button type="submit" class="btn ghost">Load</button>
+      </form>
       <button type="button" id="refresh" class="btn">Refresh</button>
       <button type="button" id="snap" class="btn ghost">Snapshot</button>
+      <button type="button" id="csv" class="btn ghost" disabled title="Download the fitted surface as CSV">CSV</button>
     </div>
   </div>
 </header>
@@ -84,6 +91,10 @@
   <section class="panel" id="sec-surface" aria-labelledby="t-surface">
     <div class="sec-head">
       <span class="idx">01</span><h2 id="t-surface">Vol surface</h2>
+      <div class="views" role="group" aria-label="Surface view">
+        <button type="button" data-view="3d" aria-pressed="true">3D</button>
+        <button type="button" data-view="2d" aria-pressed="false">2D smiles</button>
+      </div>
       <div class="cams" role="group" aria-label="Camera view">
         <button type="button" data-cam="angled" aria-pressed="true">Angled</button>
         <button type="button" data-cam="smiles" aria-pressed="false">Smiles</button>
@@ -92,6 +103,7 @@
     </div>
     <div class="plotwrap">
       <div id="surface" class="plot surface" tabindex="0" aria-label="3D implied vol surface. Drag to rotate, double-click to reset, arrow keys rotate."></div>
+      <div id="smiles2d" class="plot smiles2d" aria-label="Fitted smile for every expiry on one chart. Tap a curve to select that expiry."></div>
       <div class="overlay" id="surface-ov"><div class="sk-plot sk"></div></div>
     </div>
     <p class="legend"><span class="key k-sheet"></span>SVI fit<span class="key k-dot"></span>market quote (bid/ask mid)<span class="key k-sel"></span>selected expiry</p>

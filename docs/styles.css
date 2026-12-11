@@ -112,6 +112,16 @@ h1 b{color:var(--c-accent);font-weight:700;white-space:nowrap}
 .cams button:hover{color:var(--c-text);border-color:var(--c-muted)}
 .cams button[aria-pressed=true]{color:var(--c-on-accent);background:var(--c-select);border-color:var(--c-select)}
 .plotwrap{position:relative}
+.views{display:flex;gap:var(--s-1)}
+.views button{font:var(--t-xs) var(--f-mono);background:transparent;color:var(--c-muted);border:1px solid var(--c-rule-strong);border-radius:var(--r-1);padding:0 var(--s-3);min-height:34px;cursor:pointer}
+.views button[aria-pressed=true]{color:var(--c-on-accent);background:var(--c-accent);border-color:var(--c-accent)}
+.plot.smiles2d{display:none;height:clamp(320px,52vh,520px)}
+body[data-view="2d"] .plot.surface,body[data-view="2d"] .cams,body[data-view="2d"] .hint{display:none}
+body[data-view="2d"] .plot.smiles2d{display:block}
+.eq{display:flex;gap:var(--s-1)}
+.eq[hidden]{display:none}
+.eq input{font:var(--t-xs) var(--f-mono);width:7ch;background:transparent;color:var(--c-text);border:1px solid var(--c-rule-strong);border-radius:var(--r-2);padding:0 var(--s-2);min-height:var(--hit);text-transform:uppercase}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .plot{width:100%}
 .plot.surface{height:clamp(420px,60vh,640px);cursor:grab;touch-action:pan-y;user-select:none}
 .plot.surface.drag{cursor:grabbing}
@@ -201,6 +211,8 @@ footer{display:flex;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap;
   .status{order:3;width:100%;margin-right:0}
   .actions{width:100%}
   .actions .btn{flex:1}
+  .actions{flex-wrap:wrap}
+  .views button{min-height:var(--hit)}
   .hero{padding-top:var(--s-5)}
   h1{min-height:calc(var(--lh-tight) * 6.4em)}
   .kpi{padding-block:var(--s-4)}

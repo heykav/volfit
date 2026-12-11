@@ -21,7 +21,7 @@
 
 **Live demo: https://heykav.github.io/volfit/**
 
-A no-install browser tool that pulls the public Deribit BTC or ETH option book, inverts an implied vol from every usable quote, fits a raw SVI smile per expiry, tests each fit for butterfly and calendar arbitrage, and draws the 3D surface. No server, no API key, nothing leaves your browser except the request to Deribit.
+A no-install browser tool that pulls the public Deribit BTC or ETH option book, inverts an implied vol from every usable quote, fits a raw SVI smile per expiry, tests each fit for butterfly and calendar arbitrage, and draws the 3D surface. No server or API key for crypto: nothing leaves your browser except the request to Deribit. Equity options (optional) go through a small relay the owner deploys; see below.
 
 ![volfit running on live Deribit BTC options](docs/img/review/after-above-the-fold-1440x900.png)
 
@@ -37,9 +37,31 @@ A no-install browser tool that pulls the public Deribit BTC or ETH option book, 
 
 Every number on the page is traceable: the provenance block shows the exact request URL, the server timestamp, instrument counts and the method. If Deribit cannot be reached, the app switches to a stored snapshot and says so in an amber banner with the snapshot time. You can also force the snapshot.
 
-## Why Deribit and not equity options
+## Equity options (through a small relay)
 
-Cboe's free delayed-quote JSON (`cdn.cboe.com/api/global/delayed_quotes/options/...`) returns no CORS headers, so a page on GitHub Pages cannot read it. I tested it from a real browser origin and the fetch is blocked. Deribit's public API sends proper CORS headers, needs no key, and crypto options trade around the clock, so there is always a live book.
+Cboe's free delayed-quote JSON returns no CORS headers, so a GitHub Pages page cannot read it directly.
+`relay/` holds a small Cloudflare Worker that fetches it server-side for one validated ticker, caches each ticker
+for 60 s and rate-limits per IP. Once the owner deploys it and sets `RELAY_URL` in `docs/config.js`
+(plus the relay origin in the page's `connect-src`), an **Equity** button appears with a ticker box (SPY, QQQ, AAPL, `_SPX`...).
+Until then the button is hidden and nothing changes. Deployment steps and a known risk (Cboe's CDN may refuse automated
+requests) are in [`relay/README.md`](relay/README.md).
+
+For equities the pipeline is the same, with two differences, both shown on the page:
+- the forward per expiry comes from put-call parity at the three strikes where call and put mids are closest, with no rate input;
+- prices are not discounted, so IVs carry an error of roughly `r x T` relative to a rate-aware model.
+
+There is no stored equity snapshot (none could be fetched honestly), so a relay failure shows an error rather than old data.
+
+## CSV export
+
+The **CSV** button downloads the fitted surface: one row per expiry and log-moneyness step of 0.01, only over the strikes each
+expiry actually quotes (no extrapolation), with strike, total variance, fitted IV, the SVI parameters, RMSE and the
+butterfly, wing and calendar results on every row.
+
+## Phone view
+
+Below 640 px wide (or with WebGL off) the surface section opens on a flat **2D smiles** chart: every expiry's fitted smile on one
+plot, the selected one highlighted; tap a curve to select it. The 3D/2D toggle switches at any width.
 
 ## Run the tests
 
@@ -58,6 +80,9 @@ Needs Node 18 or newer and Google Chrome (the browser tests drive it through `pl
 - a known-bad raw SVI parameter set (the Gatheral and Jacquier example) is flagged, benign ones pass;
 - calendar check and Lee wing check;
 - fit recovery of synthetic SVI parameters;
+- Cboe parsing, expiry times, put-call-parity forward, and a full fit on a synthetic Black-76 chain (labelled as synthetic test input);
+- CSV export against the fits on the real BTC snapshot;
+- relay: caching, CORS allow-list, per-IP rate limit, refusal of anything but a ticker, upstream errors;
 - on the stored real snapshots: our mid-based IV agrees with Deribit's `mark_iv` (median gap under 1 vol point per expiry), and every fitted expiry has RMSE under 1.5 vol points, passes the butterfly scan and stays inside Lee's bound.
 
 Browser tests (real Chrome, Deribit answered from the stored real book so they are deterministic) cover the loading skeleton, the snapshot fallback banner, count-up and surface-build animation, expiry scrubber and chips, 3D drag and double-click reset, reduced-motion behaviour, no layout shift on load, and no horizontal overflow, above-the-fold headline and tap-target size at 375, 768 and 1440 px. A design test checks WCAG AA contrast for the colour tokens and that the stylesheet uses only tokens.
@@ -68,9 +93,10 @@ CI runs `npm ci && npm test` on every push and pull request, with read-only perm
 
 ```
 docs/            the GitHub Pages site (index.html, app.js, styles.css)
-docs/lib/        bs.js (Black-76, IV solver), svi.js (fit and checks), deribit.js (parsing),
-                 analyse.js, summary.js (plain-words headline), motion.js (animation helpers)
+docs/lib/        bs.js (Black-76, IV solver), svi.js (fit and checks), deribit.js (parsing), cboe.js (equity via relay),
+                 export.js (CSV), analyse.js, summary.js (plain-words headline), motion.js (animation helpers)
 docs/data/       stored snapshots used as fallback
+relay/           Cloudflare Worker that relays Cboe equity quotes (deploy steps in relay/README.md)
 scripts/         snapshot.mjs refreshes the snapshots; shoot.mjs takes full-page screenshots; og.html is the social preview source
 test/            node:test suites (maths, real-data, design, browser)
 ```

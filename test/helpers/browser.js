@@ -39,3 +39,11 @@ export async function mockDeribit(page, { delayMs = 0, fail = false } = {}) {
     });
   });
 }
+
+// Pretends the equity relay is deployed: config.js points at /relay on the test server (same origin, so the
+// page's CSP allows it) and /relay/options/<T> answers with the SYNTHETIC Black-76 chain (not market data).
+export async function mockRelay(page, { status = 200 } = {}) {
+  const { syntheticCboe } = await import('./synthetic-cboe.js');
+  await page.route('**/config.js', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: "export const RELAY_URL = '/relay';" }));
+  await page.route('**/relay/options/*', route => route.fulfill({ status, contentType: 'application/json', headers: { 'x-relay-cache': 'MISS' }, body: JSON.stringify(syntheticCboe()) }));
+}

@@ -1,6 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, launch, mockDeribit } from './helpers/browser.js';
+import { serve, launch, mockDeribit, mockRelay } from './helpers/browser.js';
 
 let srv, browser;
 before(async () => { srv = await serve(); browser = await launch(); });
@@ -14,6 +14,8 @@ async function open(opts = {}, route = {}) {
   page.on('pageerror', e => errors.push(String(e)));
   return { ctx, page, errors };
 }
+// Polls with page.evaluate (waitForFunction is blocked by the page's CSP in some paths).
+async function until(page, fn, ms = 30000) { const t = Date.now(); while (Date.now() - t < ms) { if (await page.evaluate(fn)) return; await new Promise(r => setTimeout(r, 100)); } throw new Error('timed out: ' + fn); }
 const ready = page => page.waitForSelector('body[data-state="ready"][data-surface="ready"]', { timeout: 90000 });
 
 test('loading state: skeletons and busy flag show while the book is in flight, then give way to real numbers', async () => {
@@ -193,10 +195,22 @@ test('short-dated expiries are not drawn on the surface or the term line but are
   await ctx.close();
 });
 
-test('mobile: the 3D surface fills the viewport width and is tall enough to read', async () => {
-  const { ctx, page } = await open({ viewport: { width: 375, height: 812 } });
+test('mobile: opens on the flat 2D smile view; switching to 3D builds a surface that fills the width', async () => {
+  const { ctx, page, errors } = await open({ viewport: { width: 375, height: 812 } });
   await page.goto(srv.url);
   await ready(page);
+  assert.equal(await page.getAttribute('body', 'data-view'), '2d');
+  assert.equal(await page.locator('#smiles2d').isVisible(), true);
+  assert.equal(await page.locator('#surface').isVisible(), false);
+  const curves = Number(await page.getAttribute('#smiles2d', 'data-curves'));
+  assert.ok(curves >= 5, `curves ${curves}`);
+  const b2 = await page.locator('#smiles2d').boundingBox();
+  assert.ok(b2.width >= 374 && b2.height >= 300, `2d box ${b2.width}x${b2.height}`);
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(sw <= 375, `no horizontal scroll (${sw})`);
+  await page.click('.views button[data-view="3d"]');
+  await until(page, () => document.getElementById('surface').data && document.body.dataset.surface === 'ready');
+  assert.deepEqual(errors, []);
   const b = await page.locator('#surface').boundingBox();
   assert.ok(b.width >= 374, `width ${b.width}`);
   assert.ok(b.height >= 520, `height ${b.height}`);
@@ -252,3 +266,74 @@ for (const [w, h] of [[375, 812], [768, 1024], [1440, 900]]) {
     await ctx.close();
   });
 }
+
+test('2D smile view: scrubbing the expiry highlights the matching curve', async () => {
+  const { ctx, page } = await open();
+  await page.goto(srv.url);
+  await ready(page);
+  await page.click('.views button[data-view="2d"]');
+  await until(page, () => document.getElementById('smiles2d').data);
+  const top = () => page.evaluate(() => { const d = document.getElementById('smiles2d').data; return d[d.length - 1].name; });
+  await page.locator('#scrub').fill(await page.getAttribute('#scrub', 'max'));
+  await until(page, () => { const d = document.getElementById('smiles2d').data; return d[d.length - 1].name === document.body.dataset.expiry; });
+  assert.equal(await top(), await page.getAttribute('body', 'data-expiry'));
+  await ctx.close();
+});
+
+test('CSV export downloads the fitted surface for the loaded book', async () => {
+  const { ctx, page } = await open({ acceptDownloads: true });
+  await page.goto(srv.url);
+  await ready(page);
+  assert.equal(await page.isDisabled('#csv'), false);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
+  assert.match(dl.suggestedFilename(), /^volfit-BTC-\d{8}-\d{4}Z\.csv$/);
+  const { readFileSync } = await import('node:fs');
+  const text = readFileSync(await dl.path(), 'utf8');
+  const lines = text.trim().split('\r\n');
+  assert.match(lines[0], /^source,underlying,data_time_utc,expiry/);
+  assert.ok(lines.length > 100);
+  assert.match(lines[1], /^Deribit,BTC,/);
+  await ctx.close();
+});
+
+test('equity mode is hidden while no relay is configured', async () => {
+  const { ctx, page } = await open();
+  await page.goto(srv.url);
+  await ready(page);
+  assert.equal(await page.locator('#eq-btn').isVisible(), false);
+  await ctx.close();
+});
+
+test('equity mode via the relay: loads the chain, fits it, and labels the source as Cboe', async () => {
+  const { ctx, page, errors } = await open();
+  await mockRelay(page);
+  await page.goto(srv.url);
+  await ready(page);
+  await page.click('#eq-btn');
+  await until(page, () => /SPY delayed quotes/.test(document.getElementById('status-text').textContent) && document.body.dataset.surface === 'ready');
+  assert.match(await page.textContent('#headline'), /SPY options price \d+\.\d% annualised vol/);
+  assert.match(await page.textContent('#eyebrow'), /Cboe SPY/);
+  assert.equal(await page.locator('#eq-form').isVisible(), true);
+  assert.equal(await page.isDisabled('#snap'), true);
+  await page.click('#d-table summary');
+  assert.match(await page.textContent('#report thead'), /vs Cboe iv/);
+  await page.click('#d-prov summary');
+  assert.match(await page.textContent('#prov'), /put-call parity/);
+  await page.fill('#eq-sym', 'bad ticker!');
+  await page.click('#eq-form button');
+  assert.match(await page.textContent('#status-text'), /SPY delayed quotes/, 'invalid ticker is rejected before any fetch');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('equity mode: a relay failure is shown as an error, not as stale data', async () => {
+  const { ctx, page } = await open();
+  await mockRelay(page, { status: 429 });
+  await page.goto(srv.url);
+  await ready(page);
+  await page.click('#eq-btn');
+  await page.waitForSelector('#status[data-kind="error"]');
+  assert.match(await page.textContent('#status-text'), /rate limit/);
+  assert.equal(await page.isDisabled('#csv'), true);
+  await ctx.close();
+});
