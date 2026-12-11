@@ -1,3 +1,22 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/hud/banner.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/hud/banner-light.svg">
+  <img src=".github/hud/banner.svg" width="100%" alt="volfit header, part of github.com/heykav">
+</picture>
+
+<p>
+<a href="https://heykav.github.io/volfit/"><img src="https://img.shields.io/badge/live-demo-00e5ff?style=for-the-badge&labelColor=05060d" alt="live: demo" /></a>
+<a href="https://github.com/heykav/volfit"><img src="https://img.shields.io/badge/built%20with-JavaScript-ff2bd6?style=for-the-badge&labelColor=05060d&logo=javascript" alt="built with: JavaScript" /></a>
+<a href="https://github.com/heykav/volfit/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-see%20LICENSE-7cff6b?style=for-the-badge&labelColor=05060d" alt="license: see LICENSE" /></a>
+<a href="https://github.com/heykav"><img src="https://img.shields.io/badge/more-heykav-e8f1ff?style=for-the-badge&labelColor=05060d" alt="more: heykav" /></a>
+</p>
+
+<sub><a href="#what-it-does">What it does</a> · <a href="#why-deribit-and-not-equity-options">Why Deribit and not equity options</a> · <a href="#run-the-tests">Run the tests</a> · <a href="#layout">Layout</a> · <a href="#limits">Limits</a> · <a href="#data-terms">Data terms</a> · <a href="#licence">Licence</a></sub>
+
+</div>
+
 # volfit
 
 **Live demo: https://heykav.github.io/volfit/**
