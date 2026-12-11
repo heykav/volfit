@@ -1,5 +1,13 @@
 # volfit
 
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/card-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/img/card-light.svg">
+  <img src="docs/img/card-dark.svg" width="640" alt="volfit card in a terminal window">
+</picture>
+</p>
+
 **Live demo: https://heykav.github.io/volfit/**
 
 A no-install browser tool that pulls the public Deribit BTC or ETH option book, inverts an implied vol from every usable quote, fits a raw SVI smile per expiry, tests each fit for butterfly and calendar arbitrage, and draws the 3D surface. No server, no API key, nothing leaves your browser except the request to Deribit.
