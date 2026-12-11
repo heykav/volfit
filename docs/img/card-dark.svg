@@ -1,0 +1,42 @@
+<svg width="640" height="250" viewBox="0 0 640 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="t d">
+<title id="t">volfit</title>
+<desc id="d">Live Deribit options to implied vols, a raw SVI smile per expiry and butterfly and calendar arbitrage checks, drawn as a 3D surface. Runs in the browser. Decorative graphic, no data.</desc>
+<defs>
+<pattern id="g" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1a1b1a" stroke-width="1"/></pattern>
+<clipPath id="c"><rect width="640" height="250" rx="14"/></clipPath>
+<radialGradient id="o" cx="0.78" cy="0.55" r="0.5"><stop offset="0%" stop-color="#00FF66" stop-opacity="0.10"/><stop offset="100%" stop-color="#00FF66" stop-opacity="0"/></radialGradient>
+</defs>
+<style>
+.rise{transform-box:fill-box;transform-origin:50% 100%;animation:rise 8s cubic-bezier(.2,.8,.2,1) infinite}
+.grow{transform-box:fill-box;transform-origin:50% 100%;animation:rise 8s cubic-bezier(.2,.8,.2,1) infinite}
+.pop{transform-box:fill-box;transform-origin:50% 50%;animation:pop 8s cubic-bezier(.2,.9,.3,1.4) infinite}
+.draw{stroke-dasharray:1;stroke-dashoffset:0;animation:draw 8s ease-out infinite}
+.blink{animation:blink 2.4s ease-in-out infinite}
+.drift{animation:drift 5s ease-in-out infinite alternate}
+.packet{animation:packet 3.2s linear infinite}
+.sweep{animation:sweep 6s linear infinite}
+@keyframes rise{0%,86%{transform:scaleY(1)}87%{transform:scaleY(0)}100%{transform:scaleY(1)}}
+@keyframes pop{0%,86%{transform:scale(1)}87%{transform:scale(0)}100%{transform:scale(1)}}
+@keyframes draw{0%,86%{stroke-dashoffset:0}87%{stroke-dashoffset:1}100%{stroke-dashoffset:0}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(22px)}}
+@keyframes packet{0%{transform:translateX(0);opacity:1}92%{opacity:1}100%{transform:translateX(212px);opacity:0}}
+@keyframes sweep{from{transform:translateX(-40px)}to{transform:translateX(680px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<g clip-path="url(#c)">
+<rect width="640" height="250" fill="#090A09"/>
+<rect y="30" width="640" height="220" fill="url(#g)"/>
+<rect x="340" y="30" width="300" height="220" fill="url(#o)"/>
+<rect width="640" height="30" fill="#111211"/>
+<circle cx="20" cy="15" r="5" fill="#FF5F57"/><circle cx="38" cy="15" r="5" fill="#FEBC2E"/><circle cx="56" cy="15" r="5" fill="#28C840"/>
+<text x="320" y="19" text-anchor="middle" font-family='ui-monospace,"SFMono-Regular","DM Mono",Menlo,Consolas,monospace' font-size="12" fill="#9a9c96">svi_fit.js</text>
+<rect y="30" width="640" height="1" fill="#2a2c29"/>
+<text x="28" y="66" font-family='Georgia,"Times New Roman",serif' font-size="26" font-weight="700" fill="#F4F5F2">volfit</text>
+<text x="28" y="98" font-family='ui-monospace,"SFMono-Regular","DM Mono",Menlo,Consolas,monospace' font-size="13" fill="#c7c9c4">Live Deribit options to implied vols, a</text><text x="28" y="118" font-family='ui-monospace,"SFMono-Regular","DM Mono",Menlo,Consolas,monospace' font-size="13" fill="#c7c9c4">raw SVI smile per expiry and butterfly</text><text x="28" y="138" font-family='ui-monospace,"SFMono-Regular","DM Mono",Menlo,Consolas,monospace' font-size="13" fill="#c7c9c4">and calendar arbitrage checks, drawn as</text><text x="28" y="158" font-family='ui-monospace,"SFMono-Regular","DM Mono",Menlo,Consolas,monospace' font-size="13" fill="#c7c9c4">a 3D surface. Runs in the browser.</text>
+<rect x="28" y="210" width="88" height="22" rx="11" fill="#161715"/><text x="72" y="225" text-anchor="middle" font-family='ui-monospace,"SFMono-Regular","DM Mono",Menlo,Consolas,monospace' font-size="11" fill="#9a9c96">JavaScript</text><rect x="124" y="210" width="66" height="22" rx="11" fill="#161715"/><text x="157" y="225" text-anchor="middle" font-family='ui-monospace,"SFMono-Regular","DM Mono",Menlo,Consolas,monospace' font-size="11" fill="#9a9c96">Options</text>
+<path class="draw" style="animation-delay:0.0s" pathLength="1" d="M406,129.2 L418,139.7 L430,148.9 L442,157.0 L454,163.9 L466,169.5 L478,173.9 L490,177.2 L502,179.2 L514,180.0 L526,179.6 L538,178.0 L550,175.1 L562,171.1 L574,165.9 L586,159.4 L598,151.8" fill="none" stroke="#00FF66" stroke-width="2" stroke-linecap="round"/><circle class="pop" style="animation-delay:0.00s" cx="406" cy="126.2" r="3" fill="#00FF66" fill-opacity="0.6"/><circle class="pop" style="animation-delay:0.05s" cx="430" cy="151.9" r="3" fill="#00FF66" fill-opacity="0.6"/><circle class="pop" style="animation-delay:0.10s" cx="454" cy="160.9" r="3" fill="#00FF66" fill-opacity="0.6"/><circle class="pop" style="animation-delay:0.15s" cx="478" cy="176.9" r="3" fill="#00FF66" fill-opacity="0.6"/><circle class="pop" style="animation-delay:0.20s" cx="502" cy="176.2" r="3" fill="#00FF66" fill-opacity="0.6"/><circle class="pop" style="animation-delay:0.25s" cx="526" cy="182.6" r="3" fill="#00FF66" fill-opacity="0.6"/><circle class="pop" style="animation-delay:0.30s" cx="550" cy="172.1" r="3" fill="#00FF66" fill-opacity="0.6"/><circle class="pop" style="animation-delay:0.35s" cx="574" cy="168.9" r="3" fill="#00FF66" fill-opacity="0.6"/><circle class="pop" style="animation-delay:0.40s" cx="598" cy="148.8" r="3" fill="#00FF66" fill-opacity="0.6"/><path class="draw" style="animation-delay:0.2s" pathLength="1" d="M406,107.2 L418,117.7 L430,126.9 L442,135.0 L454,141.9 L466,147.5 L478,151.9 L490,155.2 L502,157.2 L514,158.0 L526,157.6 L538,156.0 L550,153.1 L562,149.1 L574,143.9 L586,137.4 L598,129.8" fill="none" stroke="#B6FF2E" stroke-width="2" stroke-linecap="round"/><path class="draw" style="animation-delay:0.4s" pathLength="1" d="M406,89.2 L418,99.7 L430,108.9 L442,117.0 L454,123.9 L466,129.5 L478,133.9 L490,137.2 L502,139.2 L514,140.0 L526,139.6 L538,138.0 L550,135.1 L562,131.1 L574,125.9 L586,119.4 L598,111.8" fill="none" stroke="#9a9c96" stroke-width="2" stroke-linecap="round"/><line x1="396" y1="190" x2="616" y2="190" stroke="#3d3f3b"/>
+<rect class="sweep" x="0" y="31" width="40" height="219" fill="#00FF66" fill-opacity="0.035"/>
+<rect x="0.5" y="0.5" width="639" height="249" rx="14" fill="none" stroke="#2a2c29"/>
+</g>
+</svg>
