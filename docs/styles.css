@@ -112,6 +112,12 @@ h1 b{color:var(--c-accent);font-weight:700;white-space:nowrap}
 .cams button:hover{color:var(--c-text);border-color:var(--c-muted)}
 .cams button[aria-pressed=true]{color:var(--c-on-accent);background:var(--c-select);border-color:var(--c-select)}
 .plotwrap{position:relative}
+.hist-box{margin-top:var(--s-5);border-top:1px solid var(--c-rule);padding-top:var(--s-3)}
+.hist-box h3{margin:0 0 var(--s-2);font:700 var(--t-xs) var(--f-mono);color:var(--c-muted);letter-spacing:.06em}
+.hist-box h3 small{font-weight:400}
+table.hist{width:100%;border-collapse:collapse;font:var(--t-xs) var(--f-mono)}
+table.hist th,table.hist td{text-align:right;padding:2px var(--s-1);border-bottom:1px solid var(--c-rule)}
+table.hist th:first-child,table.hist td:first-child{text-align:left}
 .views{display:flex;gap:var(--s-1)}
 .views button{font:var(--t-xs) var(--f-mono);background:transparent;color:var(--c-muted);border:1px solid var(--c-rule-strong);border-radius:var(--r-1);padding:0 var(--s-3);min-height:34px;cursor:pointer}
 .views button[aria-pressed=true]{color:var(--c-on-accent);background:var(--c-accent);border-color:var(--c-accent)}

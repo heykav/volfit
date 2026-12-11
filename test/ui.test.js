@@ -337,3 +337,44 @@ test('equity mode: a relay failure is shown as an error, not as stale data', asy
   assert.equal(await page.isDisabled('#csv'), true);
   await ctx.close();
 });
+
+test('local vol: the smile chart carries a Dupire local-vol line (off until its legend entry is clicked) and explains gaps', async () => {
+  const { ctx, page, errors } = await open();
+  await page.goto(srv.url);
+  await ready(page);
+  const lv = await page.evaluate(() => { const d = document.getElementById('smile').data[3]; return { name: d.name, vis: d.visible, n: d.y.filter(v => v !== null).length }; });
+  assert.equal(lv.name, 'local vol (Dupire)');
+  assert.equal(lv.vis, 'legendonly');
+  assert.ok(lv.n > 20, `local vol points ${lv.n}`);
+  assert.match(await page.textContent('#lv-note'), /Local vol uses dW\/dT to \d+[A-Z]{3}\d\d/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('SVI history: a live load is recorded in this browser; earlier visits show up as a table; clear empties it', async () => {
+  const { ctx, page } = await open();
+  await page.goto(srv.url);
+  await ready(page);
+  assert.equal(await page.getAttribute('#hist', 'data-n'), '1');
+  await page.evaluate(() => {
+    const k = 'volfit.sviHistory.v1', s = JSON.parse(localStorage.getItem(k));
+    const e = s.BTC.find(x => x.e === document.body.dataset.expiry);
+    s.BTC.unshift({ ...e, t: e.t - 3600e3, atm: e.atm + 0.01 });
+    localStorage.setItem(k, JSON.stringify(s));
+  });
+  await page.reload();
+  await ready(page);
+  assert.equal(await page.getAttribute('#hist', 'data-n'), '2');
+  assert.equal(await page.locator('#hist table.hist tbody tr').count(), 2);
+  await page.click('#hist-clear');
+  assert.equal(await page.getAttribute('#hist', 'data-n'), '0');
+  await ctx.close();
+});
+
+test('snapshot loads are not recorded in the history', async () => {
+  const { ctx, page } = await open({}, { fail: true });
+  await page.goto(srv.url);
+  await ready(page);
+  assert.equal(await page.getAttribute('#hist', 'data-n'), '0');
+  await ctx.close();
+});

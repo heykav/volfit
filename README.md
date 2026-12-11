@@ -58,6 +58,20 @@ The **CSV** button downloads the fitted surface: one row per expiry and log-mone
 expiry actually quotes (no extrapolation), with strike, total variance, fitted IV, the SVI parameters, RMSE and the
 butterfly, wing and calendar results on every row.
 
+## Local volatility (Dupire)
+
+The smile chart has a dashed **local vol (Dupire)** line (click its legend entry to show it), computed from the fitted SVI slices
+with Gatheral's formula in total variance: the k-derivatives come from the selected slice's fit in closed form, and dw/dT is a
+finite difference to the next fitted expiry at the same log-moneyness. Where the two fits disagree in a way that implies
+arbitrage (variance falling with maturity, or a negative density), local vol does not exist; those points are left as gaps and
+counted under the chart. It is a read-out of these fits, not a calibrated local-vol model.
+
+## SVI parameter history
+
+Each live load records every fitted expiry's SVI parameters, ATM vol and RMSE **in your browser only** (localStorage, capped
+at 400 records per underlying; nothing is sent anywhere; snapshots are not recorded). The readout panel shows the latest fits of
+the selected expiry so you can watch skew (rho), wing slope (b) and the level move between visits. A button clears it.
+
 ## Phone view
 
 Below 640 px wide (or with WebGL off) the surface section opens on a flat **2D smiles** chart: every expiry's fitted smile on one
