@@ -1,9 +1,9 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/hud/banner.svg?v=brand">
-  <source media="(prefers-color-scheme: light)" srcset=".github/hud/banner-light.svg?v=brand">
-  <img src=".github/hud/banner.svg?v=brand" width="100%" alt="volfit header, part of github.com/heykav">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/hud/banner.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/hud/banner-light.svg">
+  <img src=".github/hud/banner.svg" width="100%" alt="volfit header, part of github.com/heykav">
 </picture>
 
 <p>
