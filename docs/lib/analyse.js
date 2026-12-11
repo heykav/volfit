@@ -11,8 +11,8 @@ export const surfaceReason = r => (r.days < SURFACE_MIN_DAYS ? `under ${SURFACE_
 // SVI width at the edge of the allowed range means the bound, not the data, set that parameter.
 export const widthAtBound = p => p.s >= 1.98 || p.s <= 0.0011;
 
-export function analyse(result, nowMs) {
-  const smiles = buildSmiles(result, nowMs);
+export function analyse(result, nowMs, opts) {
+  const smiles = buildSmiles(result, nowMs, opts);
   const rows = smiles.map(s => {
     if (s.skipped) return { ...s, fit: null };
     const ks = s.points.map(p => p.k);

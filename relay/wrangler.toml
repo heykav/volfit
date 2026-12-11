@@ -1,0 +1,17 @@
+# Cloudflare Worker config for the volfit relay. See relay/README.md for deployment steps.
+name = "volfit-relay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://heykav.github.io"
+CACHE_SECONDS = "60"
+RATE_PER_MINUTE = "30"
+
+# Optional: Cloudflare's built-in rate limiter (more robust than the in-memory fallback).
+# Uncomment after checking it is available on your plan.
+# [[unsafe.bindings]]
+# name = "RATE_LIMITER"
+# type = "ratelimit"
+# namespace_id = "1001"
+# simple = { limit = 30, period = 60 }

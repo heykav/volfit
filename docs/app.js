@@ -3,6 +3,9 @@ import { analyse } from './lib/analyse.js';
 import { sviW } from './lib/svi.js';
 import { summarise, headline, subline } from './lib/summary.js';
 import { tween, cancelTween, animateNumber, ease, reduced } from './lib/motion.js';
+import { fetchEquity, CBOE_OPTS, SYMBOL_RE } from './lib/cboe.js';
+import { surfaceCsv, csvFilename } from './lib/export.js';
+import { RELAY_URL } from './config.js';
 
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -14,7 +17,7 @@ const CAMS = {
 const camOf = n => { const c = CAMS[n] || CAMS.angled, k = innerWidth < 640 ? 1.15 : 1; return { x: c.x * k, y: c.y * k, z: c.z * k }; };
 const KCLIP = 0.5; // 3D view only: short-dated wings beyond this dominate the z-axis
 const ASPECT = { x: 1.3, y: 1.1, z: 0.8 };
-const state = { cur: 'BTC', rows: [], fitted: [], shown: [], sel: 0, data: null, summary: null, cam: 'angled', liveError: null, surf: null, selSeq: 0 };
+const state = { cur: 'BTC', symbol: 'SPY', view: '3d', surfStale: false, rows: [], fitted: [], shown: [], sel: 0, data: null, summary: null, cam: 'angled', liveError: null, surf: null, selSeq: 0 };
 
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 const pct = (x, d = 2) => (x * 100).toFixed(d);
@@ -37,7 +40,20 @@ function ageText() {
 }
 setInterval(() => { $('age').textContent = ageText(); }, 1000);
 
+// Where the data comes from. Deribit (crypto, direct from the browser) or Cboe equity options via the relay.
+const relay = () => RELAY_URL;
+const isEq = () => state.cur === 'EQ';
+const assetName = () => (isEq() ? state.symbol : state.cur);
+const src = () => (isEq()
+  ? { name: 'Cboe', ref: 'Cboe iv', refCol: 'vs Cboe iv', unit: 'USD', desc: 'Cboe delayed quotes (about 15 min delay) via the volfit relay', opts: CBOE_OPTS }
+  : { name: 'Deribit', ref: 'Deribit mark_iv', refCol: 'vs Deribit mark', unit: 'coin', desc: 'Deribit public API, get_book_summary_by_currency', opts: undefined });
+
 async function getData(cur, forceSnapshot) {
+  if (cur === 'EQ') {
+    // No stored equity snapshot exists (none could be fetched honestly), so a relay failure is shown as an error.
+    if (forceSnapshot) throw new Error('there is no stored snapshot for equity options; switch to BTC or ETH for the snapshot');
+    return { ...(await fetchEquity(relay(), state.symbol)), source: 'live' };
+  }
   if (!forceSnapshot) {
     try { return { ...(await fetchLive(cur)), source: 'live' }; } catch (e) { state.liveError = String(e.message || e); }
   }
@@ -49,8 +65,8 @@ async function getData(cur, forceSnapshot) {
 
 /* ---------- hero ---------- */
 function renderHero(s, data) {
-  const asset = state.cur;
-  $('eyebrow').textContent = `Implied volatility / Deribit ${asset} options / ${data.source === 'live' ? 'live' : 'stored snapshot'}`;
+  const asset = assetName();
+  $('eyebrow').textContent = `Implied volatility / ${src().name} ${asset} options / ${data.source === 'live' ? 'live' : 'stored snapshot'}`;
   $('headline').innerHTML = headline(asset, s);
   $('subline').textContent = subline(s);
   animateNumber($('s-atm'), s.atm, { decimals: 1, suffix: '%', dur: 1100 });
@@ -159,9 +175,55 @@ function wireOrbit() {
 }
 
 /* ---------- surface ---------- */
+function setView(v) {
+  if (v === state.view) return;
+  state.view = v;
+  applyViewUi();
+  if (!state.rows.length) return;
+  if (v === '2d') renderSmiles2d();
+  else if (state.surfStale || !$('surface').data) renderSurface(state.rows, false);
+  else { Plotly.Plots.resize('surface'); setHighlight(); }
+}
+function applyViewUi() {
+  document.body.dataset.view = state.view;
+  document.querySelectorAll('.views button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
+}
+
+// Phone-friendly 2D view: every expiry's fitted smile on one flat chart, IV against log-moneyness.
+// Tap a curve to select that expiry. Cheap to draw, readable at 375 px, needs no WebGL.
+async function renderSmiles2d() {
+  const f = state.shown, sel = shownIdx();
+  if (!f.length) { $('smiles2d').textContent = 'No expiry had enough two-sided quotes to fit.'; return; }
+  const muted = css('--c-muted'), hot = css('--c-select');
+  const traces = f.map((r, i) => {
+    const lo = Math.max(-KCLIP, r.kmin), hi = Math.min(KCLIP, r.kmax);
+    const kk = Array.from({ length: 61 }, (_, j) => lo + (hi - lo) * j / 60);
+    return {
+      x: kk, y: kk.map(k => 100 * Math.sqrt(sviW(r.fit.params, k) / r.T)), mode: 'lines', name: r.label,
+      line: { color: i === sel ? hot : muted, width: i === sel ? 3.5 : 1.2 }, opacity: i === sel ? 1 : 0.55,
+      hovertemplate: `${r.label} (${r.days.toFixed(0)}d)<br>k=%{x:.3f}<br>IV %{y:.2f}%<extra></extra>`,
+    };
+  });
+  if (sel >= 0) traces.push(traces.splice(sel, 1)[0]); // selected on top
+  const axis = t => ({ gridcolor: css('--c-rule'), zerolinecolor: css('--c-rule-strong'), linecolor: css('--c-rule-strong'), color: muted, title: { text: t, font: { size: 11 } }, fixedrange: true });
+  await Plotly.react('smiles2d', traces, {
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: fonts(), margin: { l: 44, r: 10, t: 8, b: 44 }, showlegend: false,
+    xaxis: axis('ln(K/F)'), yaxis: axis('implied vol %'), hovermode: 'closest', dragmode: false,
+    hoverlabel: { bgcolor: css('--c-surface'), bordercolor: css('--c-rule-strong'), font: { family: css('--f-mono'), size: 12, color: css('--c-text') } },
+  }, { responsive: true, displaylogo: false, displayModeBar: false, scrollZoom: false });
+  const el = $('smiles2d');
+  el.dataset.curves = String(f.length);
+  if (!el._wired) {
+    el._wired = true;
+    el.on('plotly_click', ev => { const r = state.shown.find(x => x.label === ev.points[0].data.name); if (r) selectExpiry(state.rows.indexOf(r), true); });
+  }
+}
+
 async function renderSurface(rows, animate) {
   const el = $('surface');
   const fitted = state.shown;
+  if (state.view === '2d') { state.surfStale = true; await renderSmiles2d(); document.body.dataset.surface = 'ready'; return; }
+  state.surfStale = false;
   if (!hasGL()) { el.innerHTML = '<p class="note" style="padding:24px">The 3D surface needs WebGL, which this browser has switched off. The smile charts and the diagnostics table still work.</p>'; document.body.dataset.surface = 'ready'; return; }
   if (!fitted.length) { el.textContent = 'No expiry had enough two-sided quotes to fit.'; document.body.dataset.surface = 'ready'; return; }
   const gmin = Math.max(-KCLIP, Math.min(...fitted.map(r => r.kmin))), gmax = Math.min(KCLIP, Math.max(...fitted.map(r => r.kmax)));
@@ -217,6 +279,7 @@ async function renderSurface(rows, animate) {
 }
 
 function setHighlight() {
+  if (state.view === '2d') { renderSmiles2d(); return; }
   const S = state.surf, el = $('surface');
   if (!S || !el.data) return;
   const i = shownIdx();
@@ -263,7 +326,7 @@ function smileSpec(r) {
     xr: [r.kmin - 0.05, r.kmax + 0.05], yr: [lo - pad, hi + pad],
   };
 }
-const HT = 'K=%{customdata[0]} %{customdata[1]}<br>market mid IV <b>%{y:.2f}%</b><br>SVI fit IV %{customdata[2]:.2f}%<br>residual %{customdata[3]:+.2f} pts<br>bid %{customdata[4]} / ask %{customdata[5]} (coin)<extra></extra>';
+const HT = 'K=%{customdata[0]} %{customdata[1]}<br>market mid IV <b>%{y:.2f}%</b><br>SVI fit IV %{customdata[2]:.2f}%<br>residual %{customdata[3]:+.2f} pts<br>bid %{customdata[4]} / ask %{customdata[5]} (' + '%{meta}' + ')<extra></extra>';
 
 async function drawSmile(first, seq) {
   const r = state.rows[state.sel];
@@ -271,8 +334,8 @@ async function drawSmile(first, seq) {
   const el = $('smile');
   const traces = [
     { ...sp.line, mode: 'lines', name: 'SVI fit', line: { color: css('--c-accent'), width: 2.5 }, hovertemplate: 'SVI fit<br>k=%{x:.3f}<br>IV %{y:.2f}%<extra></extra>' },
-    { ...sp.mkt, mode: 'markers', name: 'market mid IV', marker: { color: css('--c-text'), size: 7, opacity: 1 }, hovertemplate: HT },
-    { ...sp.mark, mode: 'markers', name: 'Deribit mark_iv', marker: { color: css('--c-select'), symbol: 'diamond-open', size: 9 }, hovertemplate: 'Deribit mark_iv<br>K=%{customdata[0]} %{customdata[1]}<br>IV %{y:.2f}%<extra></extra>' },
+    { ...sp.mkt, meta: src().unit, mode: 'markers', name: 'market mid IV', marker: { color: css('--c-text'), size: 7, opacity: 1 }, hovertemplate: HT },
+    { ...sp.mark, mode: 'markers', name: src().ref, marker: { color: css('--c-select'), symbol: 'diamond-open', size: 9 }, hovertemplate: src().ref + '<br>K=%{customdata[0]} %{customdata[1]}<br>IV %{y:.2f}%<extra></extra>' },
   ];
   const axis = t => ({ gridcolor: css('--c-rule'), zerolinecolor: css('--c-rule-strong'), linecolor: css('--c-rule-strong'), tickcolor: css('--c-rule-strong'), color: css('--c-muted'), title: { text: t, font: { size: 11 } } });
   const layout = {
@@ -320,7 +383,8 @@ async function selectExpiry(i, animate) {
   if (chip && chip.scrollIntoView) { const box = $('chips'); box.scrollTo({ left: chip.offsetLeft - box.clientWidth / 2 + chip.clientWidth / 2, behavior: reduced() ? 'auto' : 'smooth' }); }
   renderMetrics(state.rows[i]);
   document.body.dataset.expiry = state.rows[i].label;
-  if ($('surface').data) {
+  if (state.view === '2d' && $('smiles2d').data) setHighlight();
+  else if ($('surface').data) {
     setHighlight();
     if (animate && state.cam !== 'custom') glide(curEye(), focusCenter(shownIdx()), 700, 'focus');
   }
@@ -353,7 +417,7 @@ function renderTerm() {
 /* ---------- secondary ---------- */
 function renderTable(rows) {
   const t = $('report');
-  const head = '<thead><tr><th>expiry</th><th>days</th><th>forward</th><th>quotes</th><th>ATM IV %</th><th>RMSE (pts)</th><th>max err</th><th>vs Deribit mark</th><th>butterfly min g</th><th>wing bound</th><th>calendar vs prev</th><th>display</th></tr></thead>';
+  const head = `<thead><tr><th>expiry</th><th>days</th><th>forward</th><th>quotes</th><th>ATM IV %</th><th>RMSE (pts)</th><th>max err</th><th>${src().refCol}</th><th>butterfly min g</th><th>wing bound</th><th>calendar vs prev</th><th>display</th></tr></thead>`;
   const body = rows.map((r, i) => {
     if (!r.fit) return `<tr data-i="${i}" class="dim"><td>${r.label}</td><td>${r.days.toFixed(1)}</td><td>${Math.round(r.F)}</td><td>${r.used}</td><td colspan="8" style="text-align:left">not fitted: ${r.skipped}</td></tr>`;
     const cal = r.cal === undefined ? '<span class="dim">first</span>' : r.cal === null ? '<span class="dim">no overlap</span>'
@@ -367,17 +431,17 @@ function renderTable(rows) {
     const i = Number(tr.dataset.i);
     if (rows[i].fit) { selectExpiry(i, true); $('t-smile').scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); }
   }));
-  $('table-note').textContent = 'Butterfly g is Gatheral\'s density condition scanned on 400 points over the quoted strikes plus 0.05 log-moneyness each side (must be >= 0). Calendar compares total variance of adjacent expiries over the range both trade. "vs Deribit mark" is the median absolute gap between our mid-based IV and Deribit\'s own mark_iv, in vol points. Expiries under 7 days are fitted and checked but not drawn on the 3D surface or the term line. "SVI width at its bound" means the fit hit the allowed range for the width parameter. Click a row to open its smile.';
+  $('table-note').textContent = `Butterfly g is Gatheral\'s density condition scanned on 400 points over the quoted strikes plus 0.05 log-moneyness each side (must be >= 0). Calendar compares total variance of adjacent expiries over the range both trade. "${src().refCol}" is the median absolute gap between our mid-based IV and ${src().ref}, in vol points. Expiries under 7 days are fitted and checked but not drawn on the 3D surface or the term line. "SVI width at its bound" means the fit hit the allowed range for the width parameter. Click a row to open its smile.` + (isEq() ? ' Equity: the forward comes from put-call parity near the money with no rate input, and prices are not discounted, so IVs carry an error of roughly r x T relative to a rate-aware model.' : '');
 }
 
 function renderProv(data, rows) {
   const used = rows.reduce((a, r) => a + (r.fit ? r.used : 0), 0);
   const items = [
-    ['source', 'Deribit public API, get_book_summary_by_currency'],
+    ['source', src().desc],
     ['request', data.url],
     ['data time', utc(data.fetchedAtMs) + (data.source === 'snapshot' ? ' (stored snapshot)' : ' (server clock at response)')],
     ['instruments', `${data.result.length} listed, ${used} usable OTM two-sided quotes across ${rows.filter(r => r.fit).length} fitted expiries`],
-    ['method', 'IV: Black-76 on the per-expiry forward from bid/ask mid. Fit: raw SVI, least squares in total variance, bounded kink, width and wing slope.'],
+    ['method', (isEq() ? 'Forward per expiry from put-call parity (median of the 3 strikes where call and put mids are closest), no rate input. ' : '') + 'IV: Black-76 on the per-expiry forward from bid/ask mid. Fit: raw SVI, least squares in total variance, bounded kink, width and wing slope.'],
   ];
   $('prov').innerHTML = items.map(() => '<dt></dt><dd></dd>').join('');
   const cells = $('prov').children;
@@ -389,8 +453,8 @@ let runId = 0;
 async function run(forceSnapshot) {
   const id = ++runId;
   const cur = state.cur;
-  $('refresh').disabled = $('snap').disabled = true;
-  setStatus('loading', `Fetching Deribit ${cur} book...`);
+  $('refresh').disabled = $('snap').disabled = $('csv').disabled = true;
+  setStatus('loading', `Fetching ${src().name} ${assetName()} book...`);
   $('age').textContent = '';
   $('hero').setAttribute('aria-busy', 'true');
   $('surface-ov').hidden = false; $('smile-ov').hidden = false;
@@ -402,12 +466,12 @@ async function run(forceSnapshot) {
     setStatus('loading', 'Inverting vols, fitting SVI, checking arbitrage...');
     await nextFrame();
     state.data = data;
-    state.rows = analyse(data.result, data.fetchedAtMs);
+    state.rows = analyse(data.result, data.fetchedAtMs, src().opts);
     state.fitted = state.rows.filter(r => r.fit);
     state.shown = state.fitted.filter(r => r.onSurface);
     state.summary = summarise(state.rows);
     if (!state.summary) throw new Error('no expiry had enough two-sided quotes to fit');
-    if (data.source === 'live') setStatus('live', `Live ${cur} book, ${utc(data.fetchedAtMs).slice(11)}`);
+    if (data.source === 'live') setStatus('live', isEq() ? `${assetName()} delayed quotes, ${utc(data.fetchedAtMs).slice(11)}` : `Live ${cur} book, ${utc(data.fetchedAtMs).slice(11)}`);
     else setStatus('snapshot', `Snapshot, not live: ${utc(data.fetchedAtMs)}${forceSnapshot ? '' : ` (live fetch failed: ${state.liveError})`}`);
     $('age').textContent = ageText();
     renderHero(state.summary, data);
@@ -422,11 +486,15 @@ async function run(forceSnapshot) {
     await renderSurface(state.rows, true);
     $('hero').classList.add('reveal');
   } catch (e) {
+    if (id !== runId) return;
+    state.data = null; state.rows = [];
     setStatus('error', 'Could not load data: ' + (e.message || e));
     $('hero').setAttribute('aria-busy', 'false');
     document.body.dataset.surface = 'ready';
   } finally {
-    $('refresh').disabled = $('snap').disabled = false;
+    $('refresh').disabled = false;
+    $('snap').disabled = isEq();
+    $('csv').disabled = !(state.data && state.rows.some(r => r.fit)) || id !== runId;
   }
 }
 
@@ -436,10 +504,32 @@ document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click'
   if (b.dataset.asset === state.cur) return;
   state.cur = b.dataset.asset;
   document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+  $('eq-form').hidden = !isEq();
+  $('snap').disabled = isEq();
   run(false);
 }));
+if (relay()) $('eq-btn').hidden = false;
+$('eq-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('eq-sym').value.toUpperCase().trim();
+  if (!SYMBOL_RE.test(v)) { $('eq-sym').setCustomValidity('Letters only, up to 6 (e.g. SPY, QQQ, AAPL)'); $('eq-sym').reportValidity(); return; }
+  $('eq-sym').setCustomValidity('');
+  state.symbol = v; run(false);
+});
+$('csv').addEventListener('click', () => {
+  if (!state.data) return;
+  const meta = { source: src().name, underlying: assetName(), fetchedAtMs: state.data.fetchedAtMs };
+  const blob = new Blob([surfaceCsv(state.rows, meta)], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = csvFilename(meta);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.querySelectorAll('.views button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 document.querySelectorAll('.cams button').forEach(b => b.addEventListener('click', () => setCam(b.dataset.cam)));
 $('scrub').addEventListener('input', e => { const r = state.fitted[Number(e.target.value)]; if (r) selectExpiry(state.rows.indexOf(r), true); });
 wireOrbit();
+state.view = innerWidth < 640 || !hasGL() ? '2d' : '3d';
+applyViewUi();
 if (typeof Plotly === 'undefined') setStatus('error', 'Plotly failed to load from the CDN, so charts cannot draw.');
 else run(false);
