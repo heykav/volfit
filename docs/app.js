@@ -6,6 +6,8 @@ import { tween, cancelTween, animateNumber, ease, reduced } from './lib/motion.j
 import { fetchEquity, CBOE_OPTS, SYMBOL_RE } from './lib/cboe.js';
 import { surfaceCsv, csvFilename } from './lib/export.js';
 import { RELAY_URL } from './config.js';
+import { localVolSlice } from './lib/localvol.js';
+import * as hist from './lib/history.js';
 
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -313,6 +315,11 @@ function fillChips(rows) {
   $('ticks').innerHTML = state.fitted.map((_, i) => `<i style="left:${n > 1 ? (100 * i / (n - 1)).toFixed(2) : 0}%"></i>`).join('');
 }
 
+function lvSpec(r) {
+  const o = localVolSlice(state.fitted, state.fitted.indexOf(r));
+  return { x: o.ks, y: o.lv.map(v => (v === null ? null : 100 * v)), nulls: o.nulls, n: o.ks.length, neighbour: o.neighbour };
+}
+
 function smileSpec(r) {
   const kk = Array.from({ length: 121 }, (_, i) => r.kmin - 0.05 + (r.kmax - r.kmin + 0.1) * i / 120);
   const fy = kk.map(k => 100 * Math.sqrt(sviW(r.fit.params, k) / r.T));
@@ -323,7 +330,7 @@ function smileSpec(r) {
     line: { x: kk, y: fy },
     mkt: { x: r.points.map(p => p.k), y: my, customdata: r.points.map((p, i) => [p.K, p.type, fitAt[i], my[i] - fitAt[i], p.bid, p.ask]) },
     mark: { x: r.points.filter(p => p.markIv).map(p => p.k), y: r.points.filter(p => p.markIv).map(p => 100 * p.markIv), customdata: r.points.filter(p => p.markIv).map(p => [p.K, p.type]) },
-    xr: [r.kmin - 0.05, r.kmax + 0.05], yr: [lo - pad, hi + pad],
+    xr: [r.kmin - 0.05, r.kmax + 0.05], yr: [lo - pad, hi + pad], lv: lvSpec(r),
   };
 }
 const HT = 'K=%{customdata[0]} %{customdata[1]}<br>market mid IV <b>%{y:.2f}%</b><br>SVI fit IV %{customdata[2]:.2f}%<br>residual %{customdata[3]:+.2f} pts<br>bid %{customdata[4]} / ask %{customdata[5]} (' + '%{meta}' + ')<extra></extra>';
@@ -336,6 +343,7 @@ async function drawSmile(first, seq) {
     { ...sp.line, mode: 'lines', name: 'SVI fit', line: { color: css('--c-accent'), width: 2.5 }, hovertemplate: 'SVI fit<br>k=%{x:.3f}<br>IV %{y:.2f}%<extra></extra>' },
     { ...sp.mkt, meta: src().unit, mode: 'markers', name: 'market mid IV', marker: { color: css('--c-text'), size: 7, opacity: 1 }, hovertemplate: HT },
     { ...sp.mark, mode: 'markers', name: src().ref, marker: { color: css('--c-select'), symbol: 'diamond-open', size: 9 }, hovertemplate: src().ref + '<br>K=%{customdata[0]} %{customdata[1]}<br>IV %{y:.2f}%<extra></extra>' },
+    { x: sp.lv.x, y: sp.lv.y, mode: 'lines', name: 'local vol (Dupire)', visible: el.data && el.data[3] ? el.data[3].visible : 'legendonly', connectgaps: false, line: { color: css('--c-warn'), width: 2, dash: 'dash' }, hovertemplate: 'Dupire local vol<br>k=%{x:.3f}<br>%{y:.2f}%<extra></extra>' },
   ];
   const axis = t => ({ gridcolor: css('--c-rule'), zerolinecolor: css('--c-rule-strong'), linecolor: css('--c-rule-strong'), tickcolor: css('--c-rule-strong'), color: css('--c-muted'), title: { text: t, font: { size: 11 } } });
   const layout = {
@@ -344,11 +352,14 @@ async function drawSmile(first, seq) {
     legend: { orientation: 'h', y: -0.3, font: { size: 11 } }, hovermode: 'closest',
     hoverlabel: { bgcolor: css('--c-surface'), bordercolor: css('--c-rule-strong'), font: { family: css('--f-mono'), size: 12, color: css('--c-text') }, align: 'left' },
   };
+  $('lv-note').textContent = !sp.lv.n ? 'Local vol: needs a neighbouring expiry with overlapping strikes.'
+    : `Local vol uses dW/dT to ${sp.lv.neighbour}${sp.lv.nulls ? `; ${sp.lv.nulls} of ${sp.lv.n} points have no local vol (arbitrage between the two fits there)` : ''}. Click its legend entry to show or hide it.`;
   if (first || !el.data || reduced()) { await Plotly.react('smile', traces, layout, { responsive: true, displaylogo: false, displayModeBar: false }); return; }
   await tween('smile-fade', 140, p => Plotly.restyle('smile', { 'marker.opacity': [1 - p] }, [1]));
   if (seq !== state.selSeq) return;
   Plotly.restyle('smile', { x: [sp.mkt.x], y: [sp.mkt.y], customdata: [sp.mkt.customdata] }, [1]);
   Plotly.restyle('smile', { x: [sp.mark.x], y: [sp.mark.y], customdata: [sp.mark.customdata] }, [2]);
+  Plotly.restyle('smile', { x: [sp.lv.x], y: [sp.lv.y] }, [3]);
   Plotly.animate('smile', { data: [{ x: sp.line.x, y: sp.line.y }], traces: [0], layout: { xaxis: { range: sp.xr }, yaxis: { range: sp.yr } } },
     { transition: { duration: 450, easing: 'cubic-in-out' }, frame: { duration: 450, redraw: true } });
   await tween('smile-fade', 320, p => Plotly.restyle('smile', { 'marker.opacity': [p] }, [1]));
@@ -382,6 +393,7 @@ async function selectExpiry(i, animate) {
   const chip = document.querySelector(`#chips button[data-i="${i}"]`);
   if (chip && chip.scrollIntoView) { const box = $('chips'); box.scrollTo({ left: chip.offsetLeft - box.clientWidth / 2 + chip.clientWidth / 2, behavior: reduced() ? 'auto' : 'smooth' }); }
   renderMetrics(state.rows[i]);
+  renderHistory(state.rows[i]);
   document.body.dataset.expiry = state.rows[i].label;
   if (state.view === '2d' && $('smiles2d').data) setHighlight();
   else if ($('surface').data) {
@@ -412,6 +424,21 @@ function renderTerm() {
   add('text', { x: L, y: H - 6 }, f[0].label);
   add('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }, f[f.length - 1].label);
   svg.setAttribute('aria-label', `ATM implied vol by expiry: ${f.map((r, i) => `${r.label} ${ys[i].toFixed(1)} percent`).join(', ')}`);
+}
+
+/* ---------- SVI parameter history (this browser only) ---------- */
+const storage = () => { try { return window.localStorage; } catch { return null; } };
+function renderHistory(r) {
+  const st = storage();
+  const ser = st ? hist.series(hist.load(st), assetName(), r.label) : [];
+  const box = $('hist-body');
+  $('hist').dataset.n = String(ser.length);
+  if (ser.length < 2) { box.textContent = ser.length ? 'One fit recorded for this expiry. Each live load you make adds a point.' : 'No history yet. Each live load in this browser records the fits.'; return; }
+  const last = ser.slice(-6).reverse();
+  const f = (x, d) => x.toFixed(d);
+  box.innerHTML = '<table class="hist"><thead><tr><th>time (UTC)</th><th>ATM %</th><th>b</th><th>rho</th><th>m</th><th>sigma</th><th>RMSE</th></tr></thead><tbody>' +
+    last.map(e => `<tr><td>${utc(e.t).slice(5, 16)}</td><td>${f(100 * e.atm, 1)}</td><td>${f(e.b, 3)}</td><td>${f(e.rho, 2)}</td><td>${f(e.m, 3)}</td><td>${f(e.s, 3)}</td><td>${f(100 * e.rmse, 2)}</td></tr>`).join('') +
+    `</tbody></table><p class="note">${ser.length} fits of ${r.label} since ${utc(ser[0].t).slice(0, 16)}; showing the latest ${last.length}.</p>`;
 }
 
 /* ---------- secondary ---------- */
@@ -474,6 +501,7 @@ async function run(forceSnapshot) {
     if (data.source === 'live') setStatus('live', isEq() ? `${assetName()} delayed quotes, ${utc(data.fetchedAtMs).slice(11)}` : `Live ${cur} book, ${utc(data.fetchedAtMs).slice(11)}`);
     else setStatus('snapshot', `Snapshot, not live: ${utc(data.fetchedAtMs)}${forceSnapshot ? '' : ` (live fetch failed: ${state.liveError})`}`);
     $('age').textContent = ageText();
+    if (data.source === 'live') { const st = storage(); if (st) hist.save(st, hist.record(hist.load(st), assetName(), data.fetchedAtMs, state.rows)); }
     renderHero(state.summary, data);
     renderProv(data, state.rows);
     renderTable(state.rows);
@@ -529,6 +557,7 @@ document.querySelectorAll('.views button').forEach(b => b.addEventListener('clic
 document.querySelectorAll('.cams button').forEach(b => b.addEventListener('click', () => setCam(b.dataset.cam)));
 $('scrub').addEventListener('input', e => { const r = state.fitted[Number(e.target.value)]; if (r) selectExpiry(state.rows.indexOf(r), true); });
 wireOrbit();
+$('hist-clear').addEventListener('click', () => { const st = storage(); if (st) { try { st.removeItem(hist.KEY); } catch {} } if (state.rows[state.sel]) renderHistory(state.rows[state.sel]); });
 state.view = innerWidth < 640 || !hasGL() ? '2d' : '3d';
 applyViewUi();
 if (typeof Plotly === 'undefined') setStatus('error', 'Plotly failed to load from the CDN, so charts cannot draw.');
